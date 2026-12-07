@@ -1,6 +1,6 @@
 # Market Study — 03. Strategies & Risk Rules
 
-> **Status:** draft · **Date:** 2026-10-21 · **Updated:** 2026-11-02 (rules made precise enough to code) · **Related:** [02-use-cases.md](02-use-cases.md)
+> **Status:** draft · **Date:** 2026-10-21 · **Updated:** 2026-11-02 (rules made precise enough to code), 2026-12-07 (one order type per strategy, see [05](05-evolution.md)) · **Related:** [02-use-cases.md](02-use-cases.md)
 >
 > These are the starting settings. Every number can be changed in the settings form (UC-01, UC-06). None of these strategies is assumed to be profitable: each one has to pass the validation gate (UC-03) and the demo gate (UC-04) like any other. If a strategy fails, it fails. I don't tweak it until the backtest looks good, because that is exactly the curve fitting described in pain point #3.
 >
@@ -30,7 +30,7 @@
 ## General trading rules (all strategies)
 
 - **Signals are checked on candle close only.** The bot never acts on a candle that is still forming.
-- **Entry:** when a signal appears on a closed candle, the bot sends a **market order at the open of the next candle**. This works the same in backtest, demo and live, and the backtest can't "see the future" (lookahead bias, pain point #3).
+- **Entry:** each strategy uses a different order type, so the audit covers all of them ([05](05-evolution.md)). S1: **market order at the open of the next candle** after the signal. S2: **stop order** at the range high / low. S3: **limit order** at the Bollinger band. Orders are only placed from closed candles, so the backtest can't "see the future" (lookahead bias, pain point #3).
 - **Overnight:** allowed. **Weekend:** not allowed (see risk rules).
 - **No trade management:** once a trade is open, only its stop loss and take profit close it (plus the time exits written in each strategy, the weekend close, and the risk guard). No breakeven, no trailing stop for now, because these are the hardest parts to backtest reliably (pain point #3).
 - **Hours** are in each city's local time (London, New York), so daylight saving changes are handled automatically.
@@ -70,7 +70,7 @@ Each strategy targets a different kind of market, so together they cover trendin
 | **Session open** | NAS100: **09:30 New York time**. XAUUSD: **08:00 London time** |
 | **Range** | High and low of the first 30 minutes after the session opens (the first 2 M15 candles) |
 | **Wide-range filter** | No trade that day if the range is larger than **0.5 × daily ATR(14)** (a chaotic open, often a news day) |
-| **Entry signal** | A M15 candle closes above the range high (long) or below the range low (short). Entry at the next candle's open |
+| **Entry** | Once the range is set, a **buy stop** goes 1 point above the range high and a **sell stop** 1 point below the range low. The first one filled is the trade and the other one is cancelled. Both are cancelled if nothing fills within 2 hours of the open |
 | **Stop loss** | Other side of the range |
 | **Take profit** | 2R |
 | **Limits** | Max 1 trade per session; no new entry later than 2 hours after the open |
@@ -87,7 +87,8 @@ Each strategy targets a different kind of market, so together they cover trendin
 | **Trading hours** | New trades only between **08:00 and 20:00 London time** (when EUR/USD is liquid and spreads are tight) |
 | **Idea** | EUR/USD often moves sideways; in a flat market, price tends to come back to its average after stretching too far |
 | **Market filter** | Only trade when ADX(14) < 20 (no strong trend) |
-| **Entry signal** | Long: a candle **closes at or below** the lower Bollinger Band (20, 2) **and** RSI(14) < 30. Short: a candle **closes at or above** the upper band **and** RSI(14) > 70. A wick touching the band is not enough. Entry at the next candle's open |
+| **Entry signal** | Long: a candle **closes at or below** the lower Bollinger Band (20, 2) **and** RSI(14) < 30. Short: a candle **closes at or above** the upper band **and** RSI(14) > 70. A wick touching the band is not enough |
+| **Entry** | A **limit order** at the signal candle's band value (buy limit at the lower band, sell limit at the upper band), valid for the next candle only. If it doesn't fill, it's cancelled and logged |
 | **Stop loss** | 1 × ATR(14) beyond the band |
 | **Take profit** | Middle Bollinger Band, measured at entry. Trade skipped if this gives less than **1R** |
 | **Exit early** | ADX rises above 25 (a trend is starting): close at the next candle's open |
